@@ -1,0 +1,197 @@
+﻿services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: local_root_change_me
+      MYSQL_DATABASE: haven_auth
+      MYSQL_USER: haven
+      MYSQL_PASSWORD: haven_dev_password
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./infra/mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  kafka:
+    image: apache/kafka:3.9.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+  discovery:
+    build:
+      context: .
+      dockerfile: services/Dockerfile
+      args: { MODULE: discovery, APP_NAME: service-discovery }
+    environment:
+      EUREKA_HOST: discovery
+    ports: ["8761:8761"]
+    depends_on: [kafka]
+  auth-service:
+    build:
+      context: .
+      dockerfile: services/Dockerfile
+      args:
+        MODULE: auth
+        APP_NAME: auth-service
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/haven_auth?useSSL=false&allowPublicKeyRetrieval=true
+      DB_USER: haven
+      DB_PASSWORD: haven_dev_password
+      EUREKA_URL: http://discovery:8761/eureka/
+      JWT_SECRET: haven-local-development-secret-please-change-32chars
+      ADMIN_EMAIL: admin@haven.local
+      ADMIN_PASSWORD: haven_admin_change_me
+    depends_on: { mysql: { condition: service_healthy }, discovery: { condition: service_started } }
+  user-service:
+    build:
+      context: .
+      dockerfile: services/Dockerfile
+      args:
+        MODULE: user
+        APP_NAME: user-service
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/haven_user?useSSL=false&allowPublicKeyRetrieval=true
+      DB_USER: haven
+      DB_PASSWORD: haven_dev_password
+      EUREKA_URL: http://discovery:8761/eureka/
+    depends_on: { mysql: { condition: service_healthy }, discovery: { condition: service_started } }
+  product-service:
+    build:
+      context: .
+      dockerfile: services/Dockerfile
+      args:
+        MODULE: product
+        APP_NAME: product-service
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/haven_product?useSSL=false&allowPublicKeyRetrieval=true
+      DB_USER: haven
+      DB_PASSWORD: haven_dev_password
+      EUREKA_URL: http://discovery:8761/eureka/
+    depends_on: { mysql: { condition: service_healthy }, discovery: { condition: service_started } }
+  cart-service:
+    build:
+      context: .
+      dockerfile: services/Dockerfile
+      args:
+        MODULE: cart
+        APP_NAME: cart-service
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/haven_cart?useSSL=false&allowPublicKeyRetrieval=true
+      DB_USER: haven
+      DB_PASSWORD: haven_dev_password
+      EUREKA_URL: http://discovery:8761/eureka/
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on: { mysql: { condition: service_healthy }, kafka: { condition: service_healthy }, discovery: { condition: service_started } }
+  order-service:
+    build:
+      context: .
+      dockerfile: services/Dockerfile
+      args:
+        MODULE: order
+        APP_NAME: order-service
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/haven_order?useSSL=false&allowPublicKeyRetrieval=true
+      DB_USER: haven
+      DB_PASSWORD: haven_dev_password
+      EUREKA_URL: http://discovery:8761/eureka/
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on: { mysql: { condition: service_healthy }, kafka: { condition: service_healthy }, discovery: { condition: service_started } }
+  payment-service:
+    build:
+      context: .
+      dockerfile: services/Dockerfile
+      args:
+        MODULE: payment
+        APP_NAME: payment-service
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/haven_payment?useSSL=false&allowPublicKeyRetrieval=true
+      DB_USER: haven
+      DB_PASSWORD: haven_dev_password
+      EUREKA_URL: http://discovery:8761/eureka/
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on: { mysql: { condition: service_healthy }, kafka: { condition: service_healthy }, discovery: { condition: service_started } }
+  inventory-service:
+    build:
+      context: .
+      dockerfile: services/Dockerfile
+      args:
+        MODULE: inventory
+        APP_NAME: inventory-service
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/haven_inventory?useSSL=false&allowPublicKeyRetrieval=true
+      DB_USER: haven
+      DB_PASSWORD: haven_dev_password
+      EUREKA_URL: http://discovery:8761/eureka/
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on: { mysql: { condition: service_healthy }, kafka: { condition: service_healthy }, discovery: { condition: service_started } }
+  delivery-service:
+    build:
+      context: .
+      dockerfile: services/Dockerfile
+      args:
+        MODULE: delivery
+        APP_NAME: delivery-service
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/haven_delivery?useSSL=false&allowPublicKeyRetrieval=true
+      DB_USER: haven
+      DB_PASSWORD: haven_dev_password
+      EUREKA_URL: http://discovery:8761/eureka/
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on: { mysql: { condition: service_healthy }, kafka: { condition: service_healthy }, discovery: { condition: service_started } }
+  notification-service:
+    build:
+      context: .
+      dockerfile: services/Dockerfile
+      args:
+        MODULE: notification
+        APP_NAME: notification-service
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/haven_notification?useSSL=false&allowPublicKeyRetrieval=true
+      DB_USER: haven
+      DB_PASSWORD: haven_dev_password
+      EUREKA_URL: http://discovery:8761/eureka/
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on: { mysql: { condition: service_healthy }, kafka: { condition: service_healthy }, discovery: { condition: service_started } }
+  gateway:
+    build:
+      context: .
+      dockerfile: services/Dockerfile
+      args:
+        MODULE: gateway
+        APP_NAME: api-gateway
+    environment:
+      EUREKA_URL: http://discovery:8761/eureka/
+      JWT_SECRET: haven-local-development-secret-please-change-32chars
+    ports: ["8081:8080"]
+    depends_on: [discovery, auth-service, user-service, product-service, cart-service, order-service, payment-service, inventory-service, delivery-service, notification-service]
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: http://localhost:8081
+    ports: ["5173:80"]
+    depends_on: [gateway]
+volumes:
+  mysql_data:
+  kafka_data:
+
+
